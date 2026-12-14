@@ -75,3 +75,43 @@ def bar_chart(values, title, xlabel):
     ax.set_ylabel("")
     plt.tight_layout()
     plt.show()
+
+
+def load_thefts(path, first_year=2014):
+    """Read a theft file and return it in my A2 format (11 lowercase columns).
+
+    Accepts either my cleaned A2 file, which is returned as it is, or a raw
+    download from the Toronto Police portal, which is converted:
+    - dates are stored in UTC, so they are turned into Toronto local dates
+      (my A2 file was one day early for thefts in daylight-saving months);
+    - one row per vehicle, so repeats of EVENT_UNIQUE_ID are dropped;
+    - thefts before `first_year` are dropped, as in my A2;
+    - "NSA" neighbourhoods become a missing number and the name "NSA".
+
+    Used in: 02-clean, to load the A2 file and every new police release.
+    """
+    df = pd.read_csv(path, low_memory=False)
+    if "EVENT_UNIQUE_ID" not in df.columns:
+        return df
+
+    def local_date(col):
+        utc = pd.to_datetime(df[col], format="%m/%d/%Y %I:%M:%S %p", utc=True)
+        return utc.dt.tz_convert("America/Toronto").dt.tz_localize(None).dt.normalize()
+
+    occ = local_date("OCC_DATE")
+    out = pd.DataFrame({
+        "event_unique_id": df["EVENT_UNIQUE_ID"],
+        "report_date": local_date("REPORT_DATE").dt.strftime("%Y-%m-%d"),
+        "occ_date": occ.dt.strftime("%Y-%m-%d"),
+        "occ_year": occ.dt.year,
+        "occ_month": occ.dt.month_name(),
+        "occ_dow": df["OCC_DOW"],
+        "occ_hour": df["OCC_HOUR"],
+        "location_type": df["LOCATION_TYPE"],
+        "premises_type": df["PREMISES_TYPE"],
+        "hood_158": pd.to_numeric(df["HOOD_158"], errors="coerce"),
+        "neighbourhood": df["NEIGHBOURHOOD_158"].str.replace(r"\s*\(\d+\)$", "", regex=True),
+    })
+    out = out.drop_duplicates("event_unique_id")
+    out = out[out["occ_year"] >= first_year]
+    return out.reset_index(drop=True)
