@@ -1,5 +1,6 @@
 """Functions used by more than one notebook in the auto theft project."""
 import pandas as pd
+import matplotlib.pyplot as plt
 
 
 def load_population(path, pop_row):
@@ -36,3 +37,41 @@ def check_join(left, right, key):
     print(f"Only in right: {len(only_right)} {only_right}")
     print(f"Left rows with no {key}: {left[key].isna().sum()}")
     return only_left, only_right
+
+
+def thefts_per_year(df, same_months_only=False):
+    """Count thefts per year. With same_months_only=True, count only the months
+    every year has data for, so a partial year compares fairly.
+
+    Comes from my A2 (Q1, df.groupby("occ_year").size()), now with the fair option.
+    Used in: 03-story chapter 1 and the key numbers cell.
+    """
+    if same_months_only:
+        df = df[df["same_months"]]
+    return df.groupby("occ_year").size()
+
+
+def rate_per_1000(df, year):
+    """Thefts per 1,000 residents in each neighbourhood for one year.
+    NSA thefts are left out (no population). Sorted highest rate first.
+
+    Used in: 03-story chapters 2 and 3, and the key numbers cell.
+    """
+    rows = df[(df["occ_year"] == year) & df["population"].notna()]
+    counts = rows.groupby(["neighbourhood", "population"]).size().reset_index(name="thefts")
+    counts["rate"] = counts["thefts"] / counts["population"] * 1000
+    return counts.set_index("neighbourhood").sort_values("rate", ascending=False)
+
+
+def bar_chart(values, title, xlabel):
+    """Horizontal bar chart of a Series, largest at the top.
+
+    Used in: 03-story chapters 2 and 3.
+    """
+    fig, ax = plt.subplots(figsize=(8, 5))
+    values.sort_values().plot.barh(ax=ax)
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("")
+    plt.tight_layout()
+    plt.show()
